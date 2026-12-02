@@ -6,7 +6,7 @@ Designed to match the team's vectorized 88-key model.py on any individual key:
 - Binary target y has shape (T,) with labels in {0, 1}.
 - Standardization statistics (mean, std) are computed on training frames only.
 - L2 penalty (lam / 2) * ||w||_2^2 is applied to feature weights w only (not bias b).
-- Fixed step size defaults to alpha = 1 / L, where L is the exact global
+- Fixed step size defaults to alpha = 1 / L, where L is a global
   smoothness (Lipschitz) upper bound on the Hessian, guaranteeing monotonic
   cost decrease on every gradient descent step.
 """
@@ -94,7 +94,7 @@ def cost_and_grad(X, y, b, w, lam=1e-2, half_l2=True):
 
 
 def lipschitz_constant(X, lam=1e-2, half_l2=True):
-    """Exact global upper bound L on the largest Hessian eigenvalue.
+    """Global upper bound L on the largest Hessian eigenvalue.
 
     Since p*(1 - p) <= 1/4 everywhere, for X_aug = [1^T; X]:
         L = lambda_max(X_aug @ X_aug^T) / (4 * T) + (lam if half_l2 else 2 * lam)
