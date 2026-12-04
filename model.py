@@ -4,24 +4,47 @@ import matplotlib.pyplot as plt
 from data_model import processed_data
 from data_model import fmin, bins_per_octave, lowest_pitch
 
-# creates features and labels from each recording.
-def load_dataset(split):
-    files = sorted(processed_data.glob(f"{split}_*.npz"))
-    
+import json
+from pathlib import Path
+
+from features import harmonic_sums
+from single_key import lipschitz_constant
+from evaluate import evaluate
+
+# loads features and labels for an individual recording.
+def load_recording(file, feature_type = "raw"):
+    with np.load(file) as recording:
+        features = recording["logC"]
+        labels = recording["R"]
+
+    if feature_type == "hsum":
+        features = harmonic_sums(features)
+    elif feature_type != "raw":
+        raise ValueError("Invalid feature type")
+
+    return features, labels
+
+
+# creates features and labels from multiple recordings.
+def load_dataset(split, feature_type = "raw", files = None):
+    if files is None:
+        files = sorted(processed_data.glob(f"{split}_*.npz"))
+
     if not files:
         raise FileNotFoundError(f"No files found for {split}")
-    
+
     features = []
     labels = []
-    
+
     for file in files:
-        with np.load(file) as recording:
-            features.append(recording["logC"])
-            labels.append(recording["R"])
-    
+        x, y = load_recording(file, feature_type)
+
+        features.append(x)
+        labels.append(y)
+
     features = np.concatenate(features, axis = 1)
     labels = np.concatenate(labels, axis = 1)
-    
+
     return features, labels
 
 # calculates mean and std dev for each frequency bin
@@ -57,35 +80,40 @@ def calculate_cost(features, labels, weights, bias, regularization = 0):
     
     return logistic_cost + regularization_cost
 
-# trains log reg classifiers using grad descent
-def train_model(features, labels, alpha = 0.01, number_iterations = 500, regularization = 0):
+# trains log reg classifiers using grad descent.
+def train_model(features, labels, alpha = None, number_iterations = 500, regularization = 0):
     number_features, number_frames = features.shape
     number_outputs = labels.shape[0]
-    
+
+    if alpha is None:
+        alpha = 1 / lipschitz_constant(features, lam = regularization)
+
+    print(f"Step size: {alpha:.6f}")
+
     weights = np.zeros((number_outputs, number_features))
     bias = np.zeros((number_outputs, 1))
-    
+
     cost_history = []
-    
+
     for iteration in range(number_iterations):
         probabilities = predict_probabilities(features, weights, bias)
-        
+
         error = probabilities - labels
-        
+
         weight_gradient = (error @ features.T) / number_frames
         weight_gradient += regularization * weights
-        
+
         bias_gradient = np.mean(error, axis = 1, keepdims = True)
-        
+
         weights = weights - alpha * weight_gradient
         bias = bias - alpha * bias_gradient
-        
+
         cost = calculate_cost(features, labels, weights, bias, regularization)
         cost_history.append(cost)
-        
+
         if (iteration + 1) % 50 == 0:
             print(f"Iteration {iteration + 1}: Cost = {cost:.6f}")
-            
+
     return weights, bias, cost_history
 
 # converts predicted probabilities into binary piano roll
@@ -188,43 +216,95 @@ def visualize_weights(weights):
     plt.tight_layout()
     plt.savefig("learned_weights.png")
     plt.show()
+    
+# saves predictions and labels for each recording.
+def save_results(run, split, feature_type, weights, bias, mean, std):
+    results_path = Path("results") / run
+    results_path.mkdir(parents = True, exist_ok = True)
+
+    files = sorted(processed_data.glob(f"{split}_*.npz"))
+
+    for file in files:
+        features, labels = load_recording(file, feature_type)
+        features = standardize_features(features, mean, std)
+
+        probabilities = predict_probabilities(features, weights, bias)
+
+        save_path = results_path / file.name
+
+        np.savez_compressed(save_path, P = probabilities, R = labels)
+
+        print(f"Saved {save_path}")
+        
+# saves model configuration.
+def save_config(run, feature_type, regularization, threshold, alpha, number_iterations):
+    results_path = Path("results") / run
+    results_path.mkdir(parents = True, exist_ok = True)
+
+    config = {
+        "features": feature_type,
+        "regularization": float(regularization),
+        "threshold": float(threshold),
+        "step": float(alpha),
+        "number_iterations": number_iterations
+    }
+
+    with open(results_path / "config.json", "w") as file:
+        json.dump(config, file, indent = 4)
         
 if __name__ == "__main__":
-    train_features, train_labels = load_dataset("train")
-    validation_features, validation_labels = load_dataset("val")
+    feature_types = ["raw", "hsum"]
+    regularization = 0.01
+    number_iterations = 500
 
-    mean, std = calculate_statistics(train_features)
+    for feature_type in feature_types:
+        print(f"\nFeature type: {feature_type}")
 
-    train_features = standardize_features(train_features, mean, std)
-    validation_features = standardize_features(validation_features, mean, std)
+        run = f"lr_{feature_type}"
 
-    results = regularization_experiment(train_features, train_labels, validation_features, validation_labels)
+        train_features, train_labels = load_dataset("train", feature_type)
+        validation_features, validation_labels = load_dataset("val", feature_type)
 
-    # print results for each regularization strength.
-    for result in results:
-        print(f"Lambda: {result['regularization']}, "f"Threshold: {result['threshold']:.2f}, "f"Precision: {result['precision']:.4f}, "f"Recall: {result['recall']:.4f}, "f"F1: {result['f1']:.4f}")
+        mean, std = calculate_statistics(train_features)
 
-    # selects the model with the highest validation f1.
-    best_model = max(results, key = lambda result: result["f1"])
+        train_features = standardize_features(train_features, mean, std)
+        validation_features = standardize_features(validation_features, mean, std)
 
-    # saves the best model and training statistics.
-    np.savez_compressed("best_model.npz", weights = best_model["weights"], bias = best_model["bias"], regularization = best_model["regularization"], threshold = best_model["threshold"], mean = mean, std = std)
+        print(f"Training features: {train_features.shape}")
+        print(f"Training labels: {train_labels.shape}")
 
-    print(f"\nBest lambda: {best_model['regularization']}")
-    print(f"Best threshold: {best_model['threshold']:.2f}")
-    print(f"Best validation F1: {best_model['f1']:.4f}")
+        alpha = 1 / lipschitz_constant(train_features, lam = regularization)
 
-    regularization_values = [str(result["regularization"]) for result in results]
-    f1_scores = [result["f1"] for result in results]
+        weights, bias, cost_history = train_model(
+            train_features,
+            train_labels,
+            alpha = alpha,
+            number_iterations = number_iterations,
+            regularization = regularization
+        )
 
-    plt.figure(figsize = (8, 5))
-    plt.plot(regularization_values, f1_scores, marker = "o")
-    plt.xlabel("Regularization Strength")
-    plt.ylabel("Validation F1 Score")
-    plt.title("Effect of L2 Regularization")
-    plt.grid()
-    plt.tight_layout()
-    plt.savefig("regularization_experiment.png")
-    plt.show()
+        probabilities = predict_probabilities(validation_features, weights, bias)
 
-    visualize_weights(best_model["weights"])
+        threshold, _, _, _, _ = select_threshold(probabilities, validation_labels)
+
+        metrics = evaluate(probabilities, validation_labels, threshold = threshold)
+
+        print(f"Best threshold: {threshold:.2f}")
+        print(f"Validation precision: {metrics['precision']:.4f}")
+        print(f"Validation recall: {metrics['recall']:.4f}")
+        print(f"Validation F1: {metrics['f1']:.4f}")
+
+        save_results(run, "train", feature_type, weights, bias, mean, std)
+        save_results(run, "val", feature_type, weights, bias, mean, std)
+
+        save_config(run, feature_type, regularization, threshold, alpha, number_iterations)
+
+        plt.figure(figsize = (8, 5))
+        plt.plot(cost_history)
+        plt.xlabel("Iteration")
+        plt.ylabel("Cost")
+        plt.title(f"Logistic Regression Training Cost ({feature_type})")
+        plt.grid()
+        plt.tight_layout()
+        plt.savefig(f"results/{run}/convergence.png")
+        plt.close()

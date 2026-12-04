@@ -1,0 +1,7 @@
+{
+    "features": "raw",
+    "regularization": 0.01,
+    "threshold": 0.2,
+    "step": 0.03836882004969131,
+    "number_iterations": 500
+}

@@ -1,0 +1,7 @@
+{
+    "features": "hsum",
+    "regularization": 0.01,
+    "threshold": 0.15000000000000002,
+    "step": 0.08237764444583252,
+    "number_iterations": 500
+}
