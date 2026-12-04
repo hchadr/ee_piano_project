@@ -4,15 +4,12 @@ import json
 
 from pathlib import Path
 from data_model import processed_data
-from model import load_dataset, calculate_statistics, standardize_features
-from model import train_model, save_results, save_config
-from single_key import lipschitz_constant
+from model import load_dataset, calculate_statistics, standardize_features, train_model, save_results, save_config, calculate_step_size
 
 # retrains the model on all 8 non-test recordings using the hyperparameters selected through cross-validation.
-def train_final_model(feature_type):
-
-    run = f"lr_{feature_type}"
-
+def train_final_model(feature_type, method = "lr"):
+    run = f"{method}_{feature_type}"
+    
     cv_path = Path("results") / f"cv_{run}" / "cv_results.json"
 
     with open(cv_path, "r") as file:
@@ -37,8 +34,8 @@ def train_final_model(feature_type):
     mean, std = calculate_statistics(features)
     features = standardize_features(features, mean, std)
 
-    alpha = 1 / lipschitz_constant(features, lam = regularization)
-
+    alpha = calculate_step_size(features, regularization, method)
+    
     print(f"\nTraining final model: {run}")
     print(f"Training features: {features.shape}")
     print(f"Training labels: {labels.shape}")
@@ -51,7 +48,8 @@ def train_final_model(feature_type):
         labels,
         alpha = alpha,
         number_iterations = number_iterations,
-        regularization = regularization
+        regularization = regularization,
+        method = method
     )
 
     run = f"final_{run}"
@@ -70,6 +68,7 @@ def train_final_model(feature_type):
         step = alpha,
         number_iterations = number_iterations,
         feature_type = feature_type,
+        method = method,
         cost_history = cost_history
     )
 
@@ -89,14 +88,15 @@ def train_final_model(feature_type):
         regularization,
         threshold,
         alpha,
-        number_iterations
+        number_iterations,
+        method = method
     )
 
     plt.figure(figsize = (8, 5))
     plt.plot(cost_history)
     plt.xlabel("Iteration")
     plt.ylabel("Cost")
-    plt.title(f"Final Training Cost ({feature_type})")
+    plt.title(f"Final Training Cost ({method.upper()}, {feature_type})")
     plt.grid()
     plt.tight_layout()
     plt.savefig(results_path / "convergence.png")
@@ -105,7 +105,4 @@ def train_final_model(feature_type):
     print(f"Final model saved to {results_path}")
     
 if __name__ == "__main__":
-    feature_types = ["raw", "hsum"]
-
-    for feature_type in feature_types:
-        train_final_model(feature_type)
+    train_final_model("hsum", method = "svm")

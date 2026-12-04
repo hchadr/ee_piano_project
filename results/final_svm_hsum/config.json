@@ -1,0 +1,8 @@
+{
+    "features": "hsum",
+    "method": "svm",
+    "regularization": 0.01,
+    "threshold": 0.35000000000000003,
+    "step": 0.009904088443635287,
+    "number_iterations": 500
+}
