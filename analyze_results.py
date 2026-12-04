@@ -20,7 +20,8 @@ Usage (from the repository root):
 
     # analyze one or more result folders
     python analyze_results.py results/cv_lr_raw results/cv_lr_hsum
-    python analyze_results.py results/cv_lr_raw --threshold 0.25   # override threshold
+    python analyze_results.py results/lr_raw results/lr_hsum --files "val_*.npz"
+    python analyze_results.py results/lr_raw --threshold 0.25      # override threshold
 Outputs: results/analysis/<run>_summary.json and figures/neighbor_fp_fractions.png
 """
 
@@ -45,18 +46,24 @@ DECAY_BINS_SEC = (0.5, 2.0)                  # silent-frame FP buckets: <=0.5 s,
 
 
 # ---------------------------------------------------------------- loading
-def load_run(run_dir, threshold=None):
-    """Return (name, threshold, {file_stem: (P, R)}) for a result folder."""
+def load_run(run_dir, threshold=None, pattern="*.npz"):
+    """Return (name, threshold, {file_stem: (P, R)}) for a result folder.
+
+    pattern selects files, e.g. "val_*.npz" to skip in-sample training files.
+    Files without both P and R (such as a saved model.npz) are skipped.
+    """
     run_dir = Path(run_dir)
-    files = sorted(p for p in run_dir.glob("*.npz"))
+    files = sorted(p for p in run_dir.glob(pattern))
     if not files:
         raise FileNotFoundError(f"No .npz result files in {run_dir}")
     data = {}
     for path in files:
         with np.load(path) as d:
             if "P" not in d or "R" not in d:
-                raise KeyError(f"{path} must contain arrays 'P' and 'R'; found {list(d.keys())}")
+                continue
             data[path.stem] = (d["P"].astype(np.float64), d["R"].astype(bool))
+    if not data:
+        raise FileNotFoundError(f"No files with P and R matching {pattern} in {run_dir}")
     if threshold is None:
         cfg = run_dir / "config.json"
         if cfg.exists():
@@ -218,6 +225,7 @@ def plot_neighbor_fractions(summaries):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("runs", nargs="*", help="result folders to analyze")
+    ap.add_argument("--files", default="*.npz", help='file pattern inside each folder, e.g. "val_*.npz"')
     ap.add_argument("--threshold", type=float, default=None, help="override the threshold for every run")
     ap.add_argument("--baseline", help="model.py .npz to turn into a results folder first")
     ap.add_argument("--splits", nargs="+", default=["val"], help="splits for --baseline (default: val)")
@@ -235,7 +243,7 @@ def main():
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     summaries = []
     for run in runs:
-        name, th, data = load_run(run, args.threshold)
+        name, th, data = load_run(run, args.threshold, args.files)
         s = analyze_run(name, th, data)
         print_summary(s)
         (OUT_DIR / f"{name}_summary.json").write_text(json.dumps(s, indent=2))
