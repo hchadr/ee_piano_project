@@ -3,9 +3,7 @@ import json
 from pathlib import Path
 
 from data_model import processed_data
-from model import load_dataset, calculate_statistics, standardize_features
-from model import train_model, predict_probabilities
-from single_key import lipschitz_constant
+from model import load_dataset, calculate_statistics, standardize_features, train_model, predict_probabilities, calculate_step_size
 from evaluate import sweep_thresholds
 
 # a fold is a subset of the dataset which is used in cross-validation.
@@ -28,13 +26,13 @@ def create_folds():
     return folds
 
 # performs cross-validation for one feature type
-def cross_validate(feature_type, folds, number_iterations = 500):
+def cross_validate(feature_type, folds, number_iterations = 500, method = "lr"):
     regularization_values = [0, 0.00001, 0.0001, 0.001, 0.01, 0.1]
     thresholds = np.arange(0.05, 1, 0.05)
 
     results = []
 
-    results_path = Path("results") / f"cv_lr_{feature_type}"
+    results_path = Path("results") / f"cv_{method}_{feature_type}"
     results_path.mkdir(parents = True, exist_ok = True)
 
     for regularization in regularization_values:
@@ -69,16 +67,15 @@ def cross_validate(feature_type, folds, number_iterations = 500):
                 validation_features, mean, std
             )
 
-            alpha = 1 / lipschitz_constant(
-                train_features, lam = regularization
-            )
+            alpha = calculate_step_size(train_features, regularization, method)
 
             weights, bias, cost_history = train_model(
                 train_features,
                 train_labels,
                 alpha = alpha,
                 number_iterations = number_iterations,
-                regularization = regularization
+                regularization = regularization,
+                method = method
             )
 
             probabilities = predict_probabilities(
@@ -131,13 +128,13 @@ def cross_validate(feature_type, folds, number_iterations = 500):
     return results
 
 # selects and saves the best cross-validation configuration.
-def save_cv_results(feature_type, results, folds, number_iterations):
+def save_cv_results(feature_type, results, folds, number_iterations, method = "lr"):
     best_model = max(results, key = lambda result: result["mean_f1"])
-
-    results_path = Path("results") / f"cv_lr_{feature_type}"
+    results_path = Path("results") / f"cv_{method}_{feature_type}"
 
     config = {
         "features": feature_type,
+        "method": method,
         "number_iterations": number_iterations,
         "folds": [
             [file.name for file in fold] for fold in folds
@@ -164,19 +161,21 @@ if __name__ == "__main__":
     for i, fold in enumerate(folds):
         print(f"Fold {i + 1}: {[file.name for file in fold]}")
 
-    feature_types = ["raw", "hsum"]
+    feature_type = "hsum"
+    method = "svm"
     number_iterations = 500
 
-    for feature_type in feature_types:
-        results = cross_validate(
-            feature_type,
-            folds,
-            number_iterations
-        )
+    results = cross_validate(
+        feature_type,
+        folds,
+        number_iterations,
+        method = method
+    )
 
-        best_model = save_cv_results(
-            feature_type,
-            results,
-            folds,
-            number_iterations
-        )
+    best_model = save_cv_results(
+        feature_type,
+        results,
+        folds,
+        number_iterations,
+        method = method
+    )

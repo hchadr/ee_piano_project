@@ -8,7 +8,7 @@ import json
 from pathlib import Path
 
 from features import harmonic_sums
-from single_key import lipschitz_constant
+from single_key import lipschitz_constant, svm_lipschitz_constant
 from evaluate import evaluate
 
 # loads features and labels for an individual recording.
@@ -71,22 +71,49 @@ def predict_probabilities(features, weights, bias):
     z = weights @ features + bias
     return sigmoid(z)
 
-# calculates log reg cost with L2 regularizaiton
-def calculate_cost(features, labels, weights, bias, regularization = 0):
+# calculates step size based on classification method
+def calculate_step_size(features, regularization, method = "lr"):
+    if method == "lr":
+        return 1 / lipschitz_constant(features, lam = regularization)
+
+    elif method == "svm":
+        return 1 / svm_lipschitz_constant(features, lam = regularization)
+
+    else:
+        raise ValueError("Invalid classification method")
+
+# calculates classification cost with L2 regularization.
+def calculate_cost(features, labels, weights, bias, regularization = 0, method = "lr"):
+
     number_frames = features.shape[1]
     z = weights @ features + bias
-    logistic_cost = np.sum(np.logaddexp(0, z) - labels * z) / number_frames
-    regularization_cost = (regularization / 2) * np.sum(weights ** 2)
-    
-    return logistic_cost + regularization_cost
 
-# trains log reg classifiers using grad descent.
-def train_model(features, labels, alpha = None, number_iterations = 500, regularization = 0):
+    if method == "lr":
+        data_cost = np.sum(np.logaddexp(0, z) - labels * z) / number_frames
+
+    elif method == "svm":
+        signed_labels = 2.0 * labels - 1.0
+        margin = np.maximum(0, 1 - signed_labels * z)
+        data_cost = np.sum(margin ** 2) / number_frames
+
+    else:
+        raise ValueError("Invalid classification method")
+
+    regularization_cost = (regularization / 2) * np.sum(weights ** 2)
+
+    return data_cost + regularization_cost
+
+# trains classifiers using gradient descent.
+def train_model(features, labels, alpha = None, number_iterations = 500, regularization = 0, method = "lr"):
+
     number_features, number_frames = features.shape
     number_outputs = labels.shape[0]
 
+    if method not in ["lr", "svm"]:
+        raise ValueError("Invalid classification method")
+
     if alpha is None:
-        alpha = 1 / lipschitz_constant(features, lam = regularization)
+        alpha = calculate_step_size(features, regularization, method)
 
     print(f"Step size: {alpha:.6f}")
 
@@ -95,10 +122,20 @@ def train_model(features, labels, alpha = None, number_iterations = 500, regular
 
     cost_history = []
 
-    for iteration in range(number_iterations):
-        probabilities = predict_probabilities(features, weights, bias)
+    if method == "svm":
+        signed_labels = 2.0 * labels - 1.0
 
-        error = probabilities - labels
+    for iteration in range(number_iterations):
+
+        z = weights @ features + bias
+
+        if method == "lr":
+            probabilities = sigmoid(z)
+            error = probabilities - labels
+
+        elif method == "svm":
+            margin = np.maximum(0, 1 - signed_labels * z)
+            error = -2 * signed_labels * margin
 
         weight_gradient = (error @ features.T) / number_frames
         weight_gradient += regularization * weights
@@ -108,7 +145,8 @@ def train_model(features, labels, alpha = None, number_iterations = 500, regular
         weights = weights - alpha * weight_gradient
         bias = bias - alpha * bias_gradient
 
-        cost = calculate_cost(features, labels, weights, bias, regularization)
+        cost = calculate_cost(features, labels, weights, bias, regularization, method)
+
         cost_history.append(cost)
 
         if (iteration + 1) % 50 == 0:
@@ -237,12 +275,14 @@ def save_results(run, split, feature_type, weights, bias, mean, std):
         print(f"Saved {save_path}")
         
 # saves model configuration.
-def save_config(run, feature_type, regularization, threshold, alpha, number_iterations):
+def save_config(run, feature_type, regularization, threshold, alpha, number_iterations, method = "lr"):
+
     results_path = Path("results") / run
     results_path.mkdir(parents = True, exist_ok = True)
 
     config = {
         "features": feature_type,
+        "method": method,
         "regularization": float(regularization),
         "threshold": float(threshold),
         "step": float(alpha),
