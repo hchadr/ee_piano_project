@@ -1,0 +1,84 @@
+{
+  "run": "lr_raw",
+  "threshold": 0.2,
+  "overall": {
+    "precision": 0.3491673323910772,
+    "recall": 0.5074573546485666,
+    "f1": 0.4136876592646523,
+    "macro_f1": 0.3231616966261836
+  },
+  "nearest_note_octave_fraction": 0.12082099026661024,
+  "nearest_note_fifth_fraction": 0.048808012413598535,
+  "neighbor_fp": {
+    "n_fp_on_sounding_frames": 14178,
+    "-12": 0.12554662152630836,
+    "-7": 0.0452814219212865,
+    "+7": 0.04704471716744252,
+    "+12": 0.13704330653124558
+  },
+  "overlap_split": {
+    "recall_with_partner": 0.5013357079252003,
+    "n_with_partner": 11230,
+    "recall_without_partner": 0.5136151916875672,
+    "n_without_partner": 11164,
+    "precision_next_to_true_note": 0.5492682926829269
+  },
+  "per_file": {
+    "val_0": {
+      "precision": 0.27594674233329697,
+      "recall": 0.49705130725378416,
+      "f1": 0.3548771929824561,
+      "neighbor_fp": {
+        "n_fp_on_sounding_frames": 10061,
+        "-12": 0.08040950203757082,
+        "-7": 0.0278302355630653,
+        "+7": 0.044528376900904484,
+        "+12": 0.13835602822781035
+      },
+      "silent_fp": {
+        "n_fp_total": 13269,
+        "n_fp_silent_frames": 3208,
+        "silent_frames": 1050,
+        "buckets": {
+          "<= 0.5 s after a note": 3121,
+          "0.5-2.0 s after a note": 87,
+          "> 2.0 s after a note": 0,
+          "before the first note": 0
+        },
+        "worst_stretch": {
+          "start_sec": 82.21,
+          "end_sec": 82.98,
+          "false_positives": 73
+        }
+      }
+    },
+    "val_1": {
+      "precision": 0.44353023909985934,
+      "recall": 0.5161211129296236,
+      "f1": 0.47708018154311654,
+      "neighbor_fp": {
+        "n_fp_on_sounding_frames": 4117,
+        "-12": 0.23585134806898228,
+        "-7": 0.08792810298761233,
+        "+7": 0.05319407335438426,
+        "+12": 0.13383531697838233
+      },
+      "silent_fp": {
+        "n_fp_total": 7913,
+        "n_fp_silent_frames": 3796,
+        "silent_frames": 1904,
+        "buckets": {
+          "<= 0.5 s after a note": 3668,
+          "0.5-2.0 s after a note": 128,
+          "> 2.0 s after a note": 0,
+          "before the first note": 0
+        },
+        "worst_stretch": {
+          "start_sec": 130.66,
+          "end_sec": 131.62,
+          "false_positives": 75
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,77 @@
+{
+  "run": "baseline_lr_raw",
+  "threshold": 0.15000000000000002,
+  "overall": {
+    "precision": 0.3327077747989276,
+    "recall": 0.5541662945431812,
+    "f1": 0.415787181291252,
+    "macro_f1": 0.34295914342992595
+  },
+  "nearest_note_octave_fraction": 0.11388806633106308,
+  "nearest_note_fifth_fraction": 0.04868226236304412,
+  "neighbor_fp": {
+    "n_fp_on_sounding_frames": 16885,
+    "-12": 0.12140953509031685,
+    "-7": 0.0474977790938703,
+    "+7": 0.046313295824696475,
+    "+12": 0.1251406573882144
+  },
+  "per_file": {
+    "val_0": {
+      "precision": 0.25867757074485387,
+      "recall": 0.5471790839394535,
+      "f1": 0.35128569174948726,
+      "neighbor_fp": {
+        "n_fp_on_sounding_frames": 12200,
+        "-12": 0.08024590163934427,
+        "-7": 0.03172131147540984,
+        "+7": 0.043852459016393446,
+        "+12": 0.12360655737704918
+      },
+      "silent_fp": {
+        "n_fp_total": 15954,
+        "n_fp_silent_frames": 3754,
+        "silent_frames": 1050,
+        "buckets": {
+          "<= 0.5 s after a note": 3654,
+          "0.5-2.0 s after a note": 100,
+          "> 2.0 s after a note": 0,
+          "before the first note": 0
+        },
+        "worst_stretch": {
+          "start_sec": 82.21,
+          "end_sec": 82.98,
+          "false_positives": 83
+        }
+      }
+    },
+    "val_1": {
+      "precision": 0.433677672856328,
+      "recall": 0.5599836333878887,
+      "f1": 0.4888031715418408,
+      "neighbor_fp": {
+        "n_fp_on_sounding_frames": 4685,
+        "-12": 0.22860192102454643,
+        "-7": 0.08858057630736393,
+        "+7": 0.05272145144076841,
+        "+12": 0.12913553895410887
+      },
+      "silent_fp": {
+        "n_fp_total": 8936,
+        "n_fp_silent_frames": 4251,
+        "silent_frames": 1904,
+        "buckets": {
+          "<= 0.5 s after a note": 4133,
+          "0.5-2.0 s after a note": 117,
+          "> 2.0 s after a note": 1,
+          "before the first note": 0
+        },
+        "worst_stretch": {
+          "start_sec": 130.66,
+          "end_sec": 131.62,
+          "false_positives": 78
+        }
+      }
+    }
+  }
+}

@@ -112,6 +112,31 @@ def neighbor_fp_fractions(P, R, threshold, offsets=NEIGHBOR_OFFSETS):
     return out
 
 
+def overlap_split(P, R, threshold, intervals=(12, 7)):
+    """Recall on true notes WITH vs WITHOUT another true note an octave or fifth
+    away, plus precision among cells next to a true note.
+
+    Recall only looks at true notes, so it compares the two groups fairly.
+    F1 on "overlap" vs "non-overlap" cells does not: cells next to sounding
+    notes have a much higher share of true notes, which inflates precision.
+    """
+    pred = P >= threshold
+    near = np.zeros_like(R)
+    for d in intervals:
+        near[d:] |= R[:-d]
+        near[:-d] |= R[d:]
+    def recall(mask):
+        n = int((R & mask).sum())
+        return (float((pred & R & mask).sum() / n) if n else float("nan")), n
+    r_with, n_with = recall(near)
+    r_without, n_without = recall(~near)
+    n_pred_near = int((pred & near).sum())
+    prec_near = float((pred & R & near).sum() / n_pred_near) if n_pred_near else float("nan")
+    return {"recall_with_partner": r_with, "n_with_partner": n_with,
+            "recall_without_partner": r_without, "n_without_partner": n_without,
+            "precision_next_to_true_note": prec_near}
+
+
 def silent_frame_fps(P, R, threshold):
     """Classify false positives on frames with no true note by time since the
     most recent note-off (np.inf if no note has sounded yet)."""
@@ -168,6 +193,7 @@ def analyze_run(name, threshold, data):
         "nearest_note_octave_fraction": oct_["octave_fp_fraction"],
         "nearest_note_fifth_fraction": oct_["fifth_fp_fraction"],
         "neighbor_fp": neighbor_fp_fractions(P_all, R_all, threshold),
+        "overlap_split": overlap_split(P_all, R_all, threshold),
         "per_file": per_file,
     }
     return summary
@@ -180,6 +206,10 @@ def print_summary(s):
     nb = s["neighbor_fp"]
     print(f"false positives with a true note exactly d semitones away (d=+12: FP an octave BELOW a true note):")
     print("  " + "  ".join(f"d={d}: {nb[d]:.3f}" for d in ("-12", "-7", "+7", "+12")))
+    ov = s["overlap_split"]
+    print(f"recall on notes with an octave/fifth partner {ov['recall_with_partner']:.3f} (n={ov['n_with_partner']}), "
+          f"without {ov['recall_without_partner']:.3f} (n={ov['n_without_partner']}); "
+          f"precision next to a true note {ov['precision_next_to_true_note']:.3f}")
     print(f"nearest-note octave fraction {s['nearest_note_octave_fraction']:.3f}, fifth {s['nearest_note_fifth_fraction']:.3f}")
     print("per recording:")
     for stem, r in s["per_file"].items():
