@@ -7,3 +7,5 @@ __pycache__/
 # Raw dataset
 data/maestro-v3.0.0/
 data/*.zip
+# Intermediate cross-validation predictions
+results/cv_*/lambda_*.npz
